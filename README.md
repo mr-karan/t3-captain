@@ -25,7 +25,8 @@ Or copy [`skills/captain`](skills/captain) directly into your agent's skills dir
 | `/captain` | **Project Captain** | Pins and renames the current thread to `Captain: <project>`, loads its project ledger, reconciles open threads/PRs, and runs the spec, delegation, review, and PR loop. |
 | `/captain chief` | **Chief of Staff** | Pins a Scratch or top-level thread as `Chief of Staff` to route work to existing Project Captains, launch cross-project worktree threads, and coordinate linked remote machines. |
 | `/captain digest` | **Needs You Digest** | Sweeps unsettled threads, pending user questions, open PRs, and open issues into a 3-section decision queue. |
-| `/captain handoff` | **Ledger Flush** | Distills active tasks, open PRs, architectural decisions, and standing preferences into `~/.local/state/t3-captain/<slug>.md` so you can clear context without losing state. |
+| `/captain watch` | **Proactive Sweep** | Registers a recurring `schedule_task` sweep that flags stalled workers, pending questions, and ready merges without you having to ask. |
+| `/captain handoff` | **Ledger Flush** | Distills active tasks, open PRs, open and locked decisions, and standing preferences into `~/.local/state/t3-captain/<slug>.md` so you can clear context cleanly. |
 
 ### Typical session
 
@@ -38,8 +39,9 @@ Add idempotency keys to the Stripe webhook handler and fix the flaky retry test.
 /captain chief
 Roll out the new Go 1.24 linter config across api-gateway and billing.
 
-# Morning triage
+# Morning triage or set up a recurring proactive sweep
 /captain digest
+/captain watch
 ```
 
 ### Example `/captain digest` output
@@ -61,17 +63,17 @@ Roll out the new Go 1.24 linter config across api-gateway and billing.
 
 ## How it works
 
-1. **Captain never writes production code.**
-   Except for tiny docs or config edits you explicitly ask to do inline, the Captain stays out of the editor. It holds project memory, turns rough requests into self-contained worker briefs (exact repo paths, non-goals, verification commands, visual proof checks for UI changes), and verifies returned claims before surfacing results.
+1. **Captain never writes production code, and gets plans blessed first.**
+   Except for tiny docs or config edits you explicitly ask to do inline, the Captain stays out of the editor. For multi-task or ambiguous asks, it researches first, resolves defensible defaults, surfaces only genuine unknowns in one pass, and dispatches zero code workers until you bless the plan.
 
-2. **Reactive worktree delegation with `Implementer != Reviewer`.**
-   Same-project workers launch via `delegate_task(isolation:"worktree", mode:"async")`. The Captain ends its turn and sleeps; T3 Code wakes it automatically when a worker finishes (no polling loops, no `sleep`). Non-trivial changes go to a fresh review delegate on a different model family so the model that wrote the code is never its own sole reviewer.
+2. **Reactive worktree delegation with `Implementer != Reviewer` and irrefutable proof.**
+   Same-project workers launch via `delegate_task(isolation:"worktree", mode:"async")`. The Captain ends its turn and sleeps; T3 Code wakes it automatically when a worker finishes (no polling loops, no `sleep`). Workers must return concrete proof (end-to-end execution output or test matrix for backend/CLI; screenshots, recordings, or live preview links for UI), and fresh review delegates on a different model family verify claims against the actual diff rather than taking self-reports on faith.
 
-3. **PR, CI, and Guided Review ownership.**
-   The Captain opens and updates PRs (`pull_request_create`), generates T3 Code's structured review tour (`write_pull_request_guides`), watches CI and review threads (`watch_pull_request`), inspects failing logs (`ci_logs`), and dispatches fixes autonomously. It stops before merging to the default branch or deploying unless you explicitly authorize auto-merge for that task.
+3. **PR, CI, Guided Review, and proactive sweeps.**
+   The Captain opens and updates PRs (`pull_request_create`), generates T3 Code's structured review tour (`write_pull_request_guides`), watches CI and review threads (`watch_pull_request`), inspects failing logs (`ci_logs`), and dispatches fixes autonomously. With `/captain watch`, a standing `schedule_task` sweeps stalled workers and pending decisions proactively and stays quiet when nothing needs you. It stops before merging to the default branch or deploying unless you explicitly authorize auto-merge for that task.
 
-4. **Thin context, durable ledger, clean sidebar.**
-   Raw diffs, build logs, and file dumps stay inside worker threads. Workers return compact reports (`branch`, `HEAD`, PR URL, verification output, open risks). Long-lived state persists outside the repo at `~/.local/state/t3-captain/<project-slug>.md` (and `chief-of-staff.md`), capped under 120 lines. Once work merges or research is recorded, the Captain calls `t3_thread_organize(action:"settle")` on finished worker threads so the sidebar holds only Captains and active blockers.
+4. **Thin context, locked decisions, pluggable memory, clean sidebar.**
+   Raw diffs, build logs, and file dumps stay inside worker threads. Long-lived state persists outside the repo at `~/.local/state/t3-captain/<project-slug>.md` (and `chief-of-staff.md`), capped under 120 lines, with separate **Open Decisions** and **Decisions (Locked)** sections so settled choices do not silently invert over long runs (and optional hooks to sync an external MCP task or memory server if configured). Once work merges or research is recorded, the Captain calls `t3_thread_organize(action:"settle")` on finished worker threads so the sidebar holds only Captains and active blockers.
 
 ## T3 Code MCP primitives used
 

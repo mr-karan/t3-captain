@@ -15,9 +15,9 @@ Exact mapping from Captain and Chief of Staff orchestration primitives to T3 Cod
 | Model routing | `orchestrator_capabilities`, `t3_thread_configure` | Call `orchestrator_capabilities` once per thread; pass options in `target.options`. |
 | PR lifecycle & Guided Review | `pull_request_create`, `pull_request_read`, `pull_request_review`, `pull_request_respond`, `pull_request_merge`, `watch_pull_request`, `unwatch_pull_request`, `ci_logs`, `ci_rerun`, `write_pull_request_guides`, `read_pull_request_guide` | Call `write_pull_request_guides` when opening a non-trivial PR so the human gets a structured review tour. |
 | Issue tracker | `list_issues`, `read_issue`, `create_issue`, `comment_on_issue`, `set_issue_state`, `link_issue`, `unlink_issue` | Link every issue taken on or filed to the thread working it. |
-| Visual proof & demos | `preview_open`, `preview_snapshot`, `preview_recording_start`, `preview_recording_stop`, `device_open`, `device_screenshot`, `html_preview`, `html_render` | Require visual evidence for UI changes only when browser/device verification is requested or part of the brief. |
+| Visual & E2E proof | `preview_open`, `preview_snapshot`, `preview_recording_start`, `preview_recording_stop`, `device_open`, `device_screenshot`, `html_preview`, `html_render` | Require irrefutable proof (screenshots, recordings, preview URLs, or E2E check matrices) instead of relying on unit tests or worker self-reports. |
 | Remote machines | `t3_environment_links`, `t3_environment_link` + `environmentId` | Pass `environmentId` to target linked remote hosts from Chief of Staff. |
-| Standing sweeps | `schedule_task`, `list_scheduled_tasks`, `delete_scheduled_task`, `run_scheduled_task_now` | Optional recurring Digest or triage schedules when requested by the user. |
+| Proactive sweeps (`/captain watch`) | `schedule_task`, `list_scheduled_tasks`, `delete_scheduled_task`, `run_scheduled_task_now` | Standing sweeps that detect stalled threads/PRs and surface a `Needs You` digest only when action is needed. |
 | Context handoff | `t3_thread_transfer(action:"fork"\|"merge_back")`, `t3_thread_send(freshContext:true)` | Pair with `~/.local/state/t3-captain/<slug>.md` to keep Captain context small. |
 
 ## Roster Resolution Order
