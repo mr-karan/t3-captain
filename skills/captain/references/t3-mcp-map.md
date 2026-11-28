@@ -1,6 +1,6 @@
-# Capy Captain to T3 Code MCP Map
+# Captain to T3 Code MCP Map
 
-Exact mapping from Capy's Captain orchestration primitives to T3 Code's built-in MCP server tools (`apps/server/src/mcp/toolkits/`).
+Exact mapping from Captain and Chief of Staff orchestration primitives to T3 Code's built-in MCP server tools (`apps/server/src/mcp/toolkits/`).
 
 | Captain capability | T3 Code MCP tool(s) | Notes |
 | --- | --- | --- |

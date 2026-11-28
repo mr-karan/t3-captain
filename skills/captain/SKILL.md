@@ -1,6 +1,6 @@
 ---
 name: captain
-description: Turn a pinned T3 Code thread into a long-lived Project Captain or cross-project Chief of Staff orchestrator inspired by Capy's Captain pattern. Use for /captain, "/captain chief", "/captain digest", "/captain handoff", or when the user wants one main agent to plan, dispatch isolated worktree workers, manage PRs and reviews, declutter finished threads, and surface a concise "Needs You" digest.
+description: Turn a pinned T3 Code thread into a long-lived Project Captain or cross-project Chief of Staff orchestrator. Use for /captain, "/captain chief", "/captain digest", "/captain handoff", or when the user wants one main agent to plan, dispatch isolated worktree workers, manage PRs and reviews, declutter finished threads, and surface a concise "Needs You" digest.
 ---
 
 # T3 Captain
@@ -73,7 +73,7 @@ Run in one pinned Scratch or top-level thread to stay above all projects:
 Follow `references/digest-format.md`:
 1. Sweep `t3_thread_list(allProjects:true, settled:false)` (or current project for a Project Captain), `t3_pending_request(action:"list")` on waiting threads, `pull_request_list(state:"open")`, and `list_issues(state:"open")`.
 2. Answer routine pending questions only if project rules already decide them; otherwise surface them.
-3. Output exactly three sections: **Needs your decision**, **In flight**, and **Landed & settled** — max 1 line per item, every thread cited with its verbatim `link`.
+3. Output exactly three sections: **Needs your decision**, **In flight**, and **Landed & settled** (max 1 line per item, every thread cited with its verbatim `link`).
 
 ## Workflow: Handoff (`/captain handoff`)
 
