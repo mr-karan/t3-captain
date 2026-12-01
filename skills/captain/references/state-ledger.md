@@ -28,6 +28,9 @@ Keep each ledger under **120 lines**. Delete settled items once merged so the fi
 ## Open Decisions
 - `<id>`: <unresolved question or design fork awaiting human call> | options: <A / B> | <thread link>
 
+## Explicit Approvals (One-Way Grants)
+- `YYYY-MM-DD`: "<user's exact words>" | scope: <PR/branch/target/limits> (only log unambiguous yeses; conditional or questioning replies are not approval)
+
 ## Decisions (Locked)
 - `YYYY-MM-DD`: <settled architectural or product decision; workers and future Captain sessions MUST NOT silently invert this unless explicitly overridden by the user>
 ```
