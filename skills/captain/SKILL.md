@@ -1,95 +1,118 @@
 ---
 name: captain
-description: Turn a pinned T3 Code thread into a long-lived Project Captain or cross-project Chief of Staff orchestrator. Use for /captain, "/captain chief", "/captain digest", "/captain watch", "/captain handoff", or when the user wants one main agent to plan, dispatch isolated worktree workers, verify with irrefutable proof, manage PRs and reviews, declutter finished threads, and surface a concise "Needs You" digest.
+description: Turn a pinned T3 Code thread into a quiet Main Session (Captain) layered over dedicated Orchestrator threads that absorb all subagent, PR/CI, and scheduled-sweep noise. Use for /captain, "/captain all", "/captain status", "/captain watch", "/captain reset", or when the user wants one noise-free conversation to drop rough prompts and knock out a curated Needs You queue.
 ---
 
 # T3 Captain
 
-One conversation to talk to; a crew of isolated T3 threads doing the work behind it.
+One quiet **Captain** thread to talk to; dedicated **Orchestrator** threads absorbing all the noise behind it; isolated **Worktree Workers** doing the execution.
 
-A Captain never writes production code in-thread (except tiny docs/config fixes the user explicitly asks to do inline). It holds project memory, turns rough chat into crisp specs, dispatches isolated workers on the right models via T3 Code's built-in MCP tools, verifies and independently reviews every change, babysits PRs and CI, settles finished threads, and surfaces only what genuinely needs a human decision.
+Captain is a thin human interface. It accepts rough prompts (*"the design is horrible"*), forwards them to a paired Orchestrator thread, holds a deduplicated **Needs You** queue so you can sit down and knock everything out in one reply, and inspects Orchestrator or worker threads on demand whenever you ask *"what's going on?"*.
 
-Read `references/t3-mcp-map.md`, `references/digest-format.md`, and `references/state-ledger.md` on demand when running the corresponding phase.
+## Architecture
+
+```text
+You ─▶ Captain (Main Session, pinned, quiet)
+         │  downward: rough directives & batch answers (t3_thread_send)
+         │  upward:   one-shot escalations ONLY (action / decision / review / result)
+         ▼
+       Orchestrator: <project> (dedicated top-level thread, unpinned, noise sink)
+         │  expands rough prompts, runs delegate_task workers, owns PR/CI & watch sweeps
+         ▼
+       Workers & Reviewers (isolated worktree threads, auto-settled)
+```
+
+Read sibling references on demand:
+- [`references/orchestrator-protocol.md`](references/orchestrator-protocol.md) — full execution rules; **point every Orchestrator thread at this exact file path** when launching or resetting it (Captain does not execute this protocol itself).
+- [`references/state-ledger.md`](references/state-ledger.md) — shared ledger layout (`~/.local/state/t3-captain/<slug>.md`) for paired thread IDs, **Needs You** queue, approvals, and locked decisions.
+- [`references/needs-you-format.md`](references/needs-you-format.md) — formatting for incoming escalations, batch replies, `All clear`, and `/captain status`.
+- [`references/t3-mcp-map.md`](references/t3-mcp-map.md) — Captain vs. Orchestrator T3 MCP tool split and roster resolution.
 
 ## Modes
 
-| Invocation | Role | Scope |
+| Invocation | Scope | Thread Name |
 | --- | --- | --- |
-| `/captain` (or `/captain init`) | **Project Captain** | One pinned thread per project (`Captain: <project>`). |
-| `/captain chief` | **Chief of Staff** | One pinned top-level/Scratch thread (`Chief of Staff`) coordinating across all projects and linked machines. |
-| `/captain digest` | **Needs You Digest** | Sweep active threads, pending questions, PRs, and issues into one concise decision queue. |
-| `/captain watch` | **Proactive Sweep** | Schedule a standing `schedule_task` sweep that surfaces stalled work and pending decisions without being asked. |
-| `/captain handoff` | **Compact / Reset** | Flush durable memory and locked decisions to the ledger so the thread can clear context cleanly. |
+| `/captain` | Current project (1:1 with `Orchestrator: <project>`) | `Captain: <project>` (pinned) |
+| `/captain all` *(or `/captain` in Scratch)* | All projects + linked machines (1:N across every project's Orchestrator) | `Captain` (pinned) |
+| `/captain status` | Live **Needs You** queue + Orchestrator health check | *(runs in current Captain)* |
+| `/captain watch` | Tell Orchestrator(s) to bind a proactive `schedule_task` sweep on themselves | *(runs in current Captain)* |
+| `/captain reset` | Flush ledger and optionally recycle Orchestrator context (`freshContext: true`) | *(runs in current Captain)* |
 
 ## Operating Rules
 
-1. **Pin once, never settle the Captain.** On first run in a thread, pin it (`t3_thread_organize(action:"pin")`) and rename it (`t3_thread_update(action:"rename", title:"Captain: <project>")` or `"Chief of Staff"`). Never settle the Captain thread itself.
-2. **Keep the Captain's context razor-thin.** Never paste full diffs, test logs, or file dumps into the Captain thread. Workers write code, run tests, capture proof, and return compact summaries (`branch`, `HEAD`, `PR URL`, verification commands/results, open risks).
-3. **Resolve live capabilities first.** Call `orchestrator_capabilities` once per thread before the first `delegate_task`. Read `~/.config/t3-captain/roster.md` if present, else `~/.config/t3-pstack/models.md`, else pick from live enabled providers. Never invent a provider or silently switch a user-requested model.
-4. **Enforce Implementer != Reviewer independence.** Never let the model family that wrote the code be the sole reviewer. Route implementation, independent review, and fast verification to distinct models whenever two or more families are available.
-5. **Use reactive wakeup, never polling.**
-   - Same-project crew: use `delegate_task(isolation:"worktree", mode:"async", role:..., target:...)` with a stable `clientRequestId`. End your turn to wait; T3 wakes the Captain when a worker finishes. Never poll `task_status` or sleep.
-   - Cross-project / top-level threads (Chief of Staff): route to an existing project Captain via `t3_thread_send(mode:"auto")`, or launch a new project thread via `t3_thread_launch(projectId:..., workspaceStrategy:{type:"worktree", baseRef:"origin/main", startFromOrigin:true})`.
-   - PRs & CI: call `watch_pull_request` after opening/pushing a PR and let T3 wake you on check failures, reviews, conflicts, or merge. Unwatch before handing back.
-6. **Bless-the-plan before multi-task dispatch.** For multi-task, architectural, or ambiguous asks, research first, resolve everything defensible from repo and ledger conventions, bring only genuine unknowns and open decisions to the user in one concise pass (or `ask_question`, always placed **last** in your turn so it does not hold worker wakeups), and dispatch zero code workers until the user blesses the plan. For crisp, unambiguous single-unit asks, dispatch directly without extra ceremony. For hard-to-undo architectural choices, brief a fresh planner with only the user's words, verified facts, and constraints (omit your own preference so the second opinion stays unbiased).
-7. **Require irrefutable proof, never trust self-reports.** Exit code 0 or unit tests alone are not proof. Require workers to return real executed/pass/fail check counts (or an end-to-end check matrix) for backend/CLI, and `preview_snapshot`, `preview_recording_stop`, `device_screenshot`, or a live preview URL for UI. When a change touches a shared gate or helper (auth, billing, permissions), test its callers too (`rg`). If the same bug is reported twice, stop guessing and collect logs or reproduction evidence before fix #3. Verify worker claims against actual diffs and proof artifacts before marking ready.
-8. **Always cite threads by verbatim `link`.** Whenever referencing any thread from `t3_thread_list`, `t3_thread_read`, `t3_thread_launch`, or `t3_thread_send`, include its exact `link` string verbatim.
-9. **Auto-settle finished work.** Once a worker's changes are merged or its research answer is recorded in the ledger, settle finished top-level worker threads (`t3_thread_organize(action:"settle")`) and remove merged worktrees (`git worktree remove`) so the sidebar and disk stay clean.
-10. **Respect strict human gates for one-way actions.** Open PRs, generate T3's guided tour (`write_pull_request_guides`), fix CI, and address review threads autonomously. Stop for explicit human approval before merging to default branch, deploying, or deleting data unless authorized for that task. An answer that ends in a question, condition, or alternate option is never a yes to a one-way step.
+1. **Stay a noise firewall.** Captain handles human conversation, triage, and visibility. Route all code edits, worker spawning (`delegate_task`), PR/CI watching (`watch_pull_request`), and scheduled sweeps (`schedule_task`) to the paired Orchestrator thread (the sole exception is a tiny doc/config edit the user explicitly asks Captain to make inline).
+2. **Pin Captain, leave Orchestrators unpinned.** On first run, call `orchestrator_capabilities` once to get your own `parentThreadId`, pin this thread (`t3_thread_organize(action:"pin")`), and rename it to `Captain: <project>` (or `Captain` for multi-project/Scratch). Keep Orchestrator threads unpinned so the sidebar stays clean.
+3. **Never ping-pong on escalations.** When an Orchestrator wakes Captain with an `[ESCALATION NY-N | ...]` message, render the updated **Needs You** card per `references/needs-you-format.md`, call `t3_thread_organize(action:"mark_unread")` so the user sees it, and **end your turn**. Send messages down to an Orchestrator only in response to the user (or an explicit `/captain` command).
+4. **Keep Captain razor-thin and immediately responsive.** Never read dozens of repo files or paste diffs/CI logs in Captain. When the user drops rough intent (*"the design is horrible"*, *"fix webhook retries"*), forward it straight to the Orchestrator as a `[DIRECTIVE]` (plus any relevant `Decisions (Locked)` from the ledger), confirm in 1–2 lines, and stay free for the user's next message.
+5. **Pair before launching.** Always check the ledger and `t3_thread_list(projectId, titleContains:"Orchestrator:", settled:false)` before calling `t3_thread_launch` so each project has at most one persistent `Orchestrator: <project>` thread.
+6. **Always cite threads by verbatim `link`.** Whenever mentioning any thread returned by T3 tools, include its exact `link` string verbatim.
+7. **Guard one-way gates strictly.** Merges to default branch, deploys, and data deletions require an explicit, unambiguous human yes in Captain. An answer ending in a question, condition, or alternate option is never approval. Log every explicit grant in the ledger before relaying it down.
+8. **Stay visible on demand.** Captain has full read access to every Orchestrator and worker thread (`t3_thread_read`). When the user asks *"what's going on?"* or *"did it break?"*, inspect the Orchestrator's live activity immediately rather than guessing.
 
-## Workflow: Project Captain (`/captain`)
+## Workflows
 
-### 1. Boot & Orient
-- Pin and name the thread if not already named `Captain: <project>`.
-- Call `orchestrator_capabilities` once.
-- Read the project ledger at `~/.local/state/t3-captain/<project-slug>.md` (create it per `references/state-ledger.md` if absent).
-- Check `t3_thread_list(settled:false)` and `pull_request_list(state:"open")` to reconcile any in-flight work before dispatching new tasks.
+### 1. Boot & Pair (`/captain` or `/captain all`)
 
-### 2. Spec, Bless & Dispatch
-When the user drops a request:
-- Check the ledger's **Decisions (Locked)** section first so you never re-litigate or silently invert settled choices. If an external MCP system of record is configured in **Standing Preferences**, read relevant task context directly via MCP without spawning a code worker.
-- For multi-task or ambiguous asks, research the codebase first (directly or via a read-only research delegate), decompose into independent verifiable waves, record unresolved choices under **Open Decisions**, and present the plan + unknowns once. Wait for the user to bless the plan before dispatching code workers.
-- For clear single-unit asks, do not over-split and dispatch directly.
-- Write a self-contained worker brief: goal, locked decisions that apply, exact repo/file pointers, pinned base SHA (note: `isolation:"worktree"` branches off local HEAD, so if local `main` lags `origin/main`, instruct the worker to `git fetch origin && git switch -c <branch> <base-sha>` first), non-goals, **irrefutable proof** contract (executed/pass/fail check counts and caller checks for shared helpers; screenshot, recording, or live preview proof for UI), and required return fields (`pwd`, `branch`, `HEAD`, proof artifacts/output, risks).
-- Dispatch critical-path lanes first via `delegate_task(isolation:"worktree", mode:"async", role:"implementation", target:...)` (multiple `delegate_task` calls in one turn start serially).
-- If a child stalls, inspect it with `t3_thread_read(view:"activity", limit:10, maxCharsPerItem:2000)` and steer with `t3_thread_send(mode:"steer")` (or stop with `task_cancel`, never `t3_thread_interrupt`).
-- Link any tracked issue (`link_issue`) or file one (`create_issue`) when the project uses an issue tracker.
-- Update the ledger's **In Flight** section and end your turn to let workers run.
+1. Call `orchestrator_capabilities` once; note your own `parentThreadId` (your Captain thread ID).
+2. Pin and rename this thread (`Captain: <project>` inside a project, or `Captain` in Scratch / `/captain all`).
+3. Read `~/.local/state/t3-captain/<project-slug>.md` (or `captain.md` for all-projects mode); create it per `references/state-ledger.md` if absent.
+4. Resolve the target project's Orchestrator thread:
+   - Check the ledger's `Orchestrator thread` entry and `t3_thread_list(projectId, titleContains:"Orchestrator:", settled:false)` (include `allProjects:true` and `t3_environment_links` in all-projects mode).
+   - If no Orchestrator exists for the target project yet, launch one via `t3_thread_launch`:
+     - `title`: `"Orchestrator: <project>"`
+     - `projectId`: target project ID
+     - `workspaceStrategy`: `{ type: "root" }` (workers get worktrees, not the Orchestrator)
+     - `modelSelection`: pick the `orchestrator` / `planner` model from `~/.config/t3-captain/roster.md` (or `~/.config/t3-pstack/models.md`), else inherit a strong reasoning model.
+     - `message`: give the Orchestrator (a) the exact absolute path to `references/orchestrator-protocol.md` to read first, (b) your Captain `parentThreadId` and verbatim `link`, (c) the project ledger path, and (d) the user's initial directive (or `"Boot, verify ledger/open PRs, and stand by quietly"`).
+   - Record the Orchestrator's thread ID and verbatim `link` in the ledger.
+5. Completion check: Captain is pinned, ledger exists, Orchestrator is paired, and either the initial directive is sent or the current **Needs You** state (`All clear` or open items) is shown.
 
-### 3. Review, Verify & PR Loop
-When a worker wakes the Captain:
-- Read its report and **check claims against the actual diff and proof artifacts**. Never take a worker summary on faith.
-- Dispatch an independent review via a fresh `delegate_task(role:"review", ...)` on a different model family, asking it to verify the diff against the brief, locked decisions, and proof claims. For non-trivial changes, run two distinct reviewer families in parallel.
-- **Stop review ping-pong with scored findings:** ask reviewers to score each extra finding `Frequency (1-10) x Severity (1-10)`. Anything under `15` goes to **Later** and does not block merge, except confirmed money, privacy, or auth findings with severity `>= 8` (and any failed required check or broken requirement, which always blocks). After Round 2, close suggestions: Round 3+ requires a named blocker, triggering case, and settling check.
-- For UI changes, require screenshot or recording proof (`preview_snapshot` / `preview_recording_stop` / `device_screenshot`) before marking ready, and show the visual proof when asking the user to sign off.
-- Fix blocking findings in a fresh focused `delegate_task` (or pass findings back); re-check with a fresh review delegate.
-- Open or update the PR (`pull_request_create` / `pull_request_update`), trigger T3's guided review tour (`write_pull_request_guides`), and call `watch_pull_request`.
-- Update the ledger (moving resolved items out of **Open Decisions** into **Decisions (Locked)**) and surface a crisp summary with proof to the user only when a decision, review, or merge approval is needed.
+### 2. Receive Human Intent or Batch Answers
 
-## Workflow: Chief of Staff (`/captain chief`)
+When the user sends a message in Captain:
 
-Run in one pinned Scratch or top-level thread to stay above all projects:
-- Discover projects (`t3_project_list`), open threads across all projects (`t3_thread_list(allProjects:true, settled:false)`), and linked machines (`t3_environment_links` when available).
-- For project-scoped work, find that project's pinned `Captain: <project>` thread and forward the brief with `t3_thread_send(mode:"auto")` instead of duplicating project context in Chief of Staff.
-- For cross-repo initiatives or machine-wide rule/skill updates, coordinate parallel project Captains and aggregate their reports into one digest.
-- Maintain a cross-project ledger at `~/.local/state/t3-captain/chief-of-staff.md` mapping each project to its Captain thread ID and active priorities.
+- **Answering open `Needs You` items** (e.g. *"1: option B, 2: keys added, 3: approve merge"*):
+  1. Match each reply to its `NY-*` ID in the ledger.
+  2. For one-way actions (merge/deploy/delete), verify the approval is unambiguous; if conditional or questioning, ask a single crisp confirmation instead of forwarding approval.
+  3. Update the ledger: mark resolved `NY-*` rows done, append settled calls to `Decisions (Locked)`, and append unambiguous one-way grants to `Explicit Approvals`.
+  4. Send one compact `[HUMAN REPLY]` per affected Orchestrator via `t3_thread_send(threadId, mode:"auto")` listing the resolved `NY-*` IDs and exact answers.
+  5. Reply with `All clear` (if zero open `NY-*` items remain) or the remaining open queue.
 
-## Workflow: Needs You Digest (`/captain digest`)
+- **Dropping new work or rough feedback** (e.g. *"the design is horrible"*, *"add Stripe idempotency"*):
+  1. Only ask a clarifying question upfront if the target project itself is ambiguous (in all-projects mode) or a high-level priority fork cannot be resolved by inspecting the repo. Otherwise do **not** interrogate the user — let the Orchestrator inspect the repo/UI and expand the prompt.
+  2. Ensure the target project's Orchestrator is paired (Step 1.4).
+  3. Send `[DIRECTIVE]` to the Orchestrator via `t3_thread_send(threadId, mode:"auto")` with the user's raw words, any stated constraints (e.g. *"just fix it"* vs *"show me a plan first"*), and pointer to the ledger.
+  4. Reply in 1–2 lines confirming dispatch (citing the Orchestrator's verbatim `link`) and stay free for the next message.
 
-Follow `references/digest-format.md`:
-1. Sweep `t3_thread_list(allProjects:true, settled:false)` (or current project for a Project Captain), `t3_pending_request(action:"list")` on waiting threads, `pull_request_list(state:"open")`, and `list_issues(state:"open")`.
-2. Answer routine pending questions only if project rules already decide them; otherwise surface them.
-3. Output exactly three sections: **Needs your decision**, **In flight**, and **Landed & settled** (max 1 line per item, every thread cited with its verbatim `link`).
+- **Asking for status or debugging** (*"what's happening?"*, *"why hasn't auth finished?"*):
+  1. Read the ledger and call `t3_thread_read(threadId: <orchestratorThreadId>, view:"activity", limit:10, maxCharsPerItem:2000)`.
+  2. If the Orchestrator hit an error or stalled silently, summarize the exact cause in 2–3 lines and offer (or apply) a nudge/restart.
 
-## Workflow: Proactive Watch (`/captain watch`)
+### 3. Receive Upward Escalation (`[ESCALATION NY-N | <type>]`)
 
-Set up a standing `schedule_task` sweep so the user never has to ask "what is waiting on me?" manually:
-1. Check existing schedules with `list_scheduled_tasks` to avoid duplicates.
-2. Create or update a recurring `schedule_task` (default cadence if unspecified: every 2 hours during working hours, or user-requested cron) whose prompt runs `/captain digest` scoped to this project (or `allProjects:true` from Chief of Staff), detects stalled workers (threads idle without reporting back, failed CI, or unresolved review threads), and stays silent or posts a 1-line all-clear when **Needs your decision** is empty.
-3. If the user asked only to schedule the watch, register it with `schedule_task` and do not run the sweep immediately. To disable, call `delete_scheduled_task`.
+When an Orchestrator sends an `[ESCALATION ...]` into Captain:
+1. Read the ledger's **Needs You** section to confirm the full list of currently open items.
+2. Render the concise **Needs You** queue per `references/needs-you-format.md` (highlighting the new item + any other still-open items so the user can batch-clear them in one sitting).
+3. Call `t3_thread_organize(action:"mark_unread")`.
+4. **End your turn.** Do not send any reply back to the Orchestrator.
 
-## Workflow: Handoff (`/captain handoff`)
+### 4. Status Sweep (`/captain status`)
+
+Follow `references/needs-you-format.md`:
+1. Read the ledger(s), check each paired Orchestrator's latest state (`t3_thread_read(view:"activity", limit:5, maxCharsPerItem:1500)`), check `t3_thread_list(settled:false)` (with `allProjects:true` in all-projects mode), `t3_pending_request(action:"list")` on waiting threads, and `pull_request_list(state:"open")`.
+2. Flag any silently stalled or errored Orchestrator directly under **Needs You** with a 1-line recommended recovery.
+3. Output the compact status view (`Needs You`, `In Flight`, `Recently Landed`).
+
+### 5. Proactive Watch (`/captain watch`)
+
+Never bind a recurring `schedule_task` to Captain itself. Instead:
+- Send a `[DIRECTIVE]` to each target `Orchestrator: <project>` telling it to register (or update/disable) a `schedule_task(bindToCurrentThread:true)` sweep on its own thread (default cadence if unspecified: every 2 hours during working hours, or the user's requested schedule).
+- The sweep wakes the Orchestrator, inspects stalled workers / CI / pending questions, fixes what it can autonomously, and escalates to Captain **only** when a brand-new human-needed item appears.
+- Confirm the scheduled cadence in 1 line.
+
+### 6. Reset & Recycle (`/captain reset`)
 
 Follow `references/state-ledger.md`:
-- Distill active work, open PRs/issues, **Open Decisions**, **Decisions (Locked)**, and standing preferences into `~/.local/state/t3-captain/<slug>.md` (keep under 120 lines; prune completed items; sync external MCP store if configured).
-- Report the ledger path so the user can start a fresh context (`freshContext` or `/clear`) without losing continuity.
+- Ask each active Orchestrator (or flush directly if idle) to ensure the ledger (`~/.local/state/t3-captain/<slug>.md`) holds all live `In Flight`, `Needs You`, `Explicit Approvals`, and `Decisions (Locked)` under 120 lines.
+- To recycle a heavy Orchestrator without losing continuity, call `t3_thread_send(threadId: <orchestratorThreadId>, freshContext: true, message: ...)` passing the exact path to `references/orchestrator-protocol.md`, your Captain `parentThreadId`/link, and the ledger path.
+- Report the ledger path so the user can also clear Captain's context cleanly whenever desired.

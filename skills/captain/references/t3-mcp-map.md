@@ -1,37 +1,47 @@
-# Captain to T3 Code MCP Map
+# Captain & Orchestrator T3 Code MCP Map
 
-Exact mapping from Captain and Chief of Staff orchestration primitives to T3 Code's built-in MCP server tools (`apps/server/src/mcp/toolkits/`).
+Exact split of T3 Code's built-in MCP server tools between **Captain (Main Session)** and **Orchestrator** threads. Keeping execution, PR/CI, and scheduling tools strictly in the Orchestrator is what guarantees zero noise in Captain.
 
-| Captain capability | T3 Code MCP tool(s) | Notes |
+## Captain (Main Session) — Minimal Tool Surface
+
+| Capability | T3 Code MCP tool(s) | Notes |
 | --- | --- | --- |
-| Pin & name the Captain | `t3_thread_organize(action:"pin")`, `t3_thread_update(action:"rename")` | Keep 1 pinned Captain per project (`Captain: <project>`) and 1 `Chief of Staff`. |
-| Discover projects & scripts | `t3_project_list`, `t3_project_read`, `t3_project_create`, `t3_project_clone` | Read saved build/test/preview scripts before briefing workers. |
-| Discover & search threads | `t3_thread_list`, `t3_thread_search`, `t3_thread_read` | Use `allProjects:true, settled:false` for cross-project digests. Always cite returned `link` verbatim. |
-| Spawn isolated crew | `delegate_task(isolation:"worktree", mode:"async")` | Preferred for same-project workers: T3 wakes the Captain automatically on completion. Never poll `task_status`. Calls in one turn start serially (~6s each), so dispatch critical-path lanes first; `isolation:"worktree"` starts from local HEAD (fetch/switch to explicit `origin/main` SHA in brief if local lags). |
-| Spawn cross-project thread | `t3_thread_launch(workspaceStrategy:{type:"worktree", ...})` | Use from Chief of Staff for another project, or when an independent top-level thread with `outputSchema` is needed. |
-| Steer, queue, cancel | `t3_thread_send(mode:"steer"\|"queue")`, `t3_queue`, `task_cancel`, `t3_thread_interrupt`, `t3_thread_read(view:"activity")` | Use `t3_thread_read(view:"activity", limit:10, maxCharsPerItem:2000)` to inspect stalled children. Use `task_cancel` for `delegate_task` children, `t3_thread_interrupt` only for top-level threads. |
-| Declutter sidebar | `t3_thread_organize(action:"settle"\|"archive"\|"snooze")` | Settle completed worker threads after merging or recording findings, and `git worktree remove` merged worktrees. |
-| Decision queue / blockers | `t3_pending_request(action:"list"\|"read"\|"respond")`, `ask_question`, `request_secret` | Check pending questions on waiting threads; never approve permission prompts via `t3_pending_request`. Always place `ask_question` last in a turn so it does not block incoming worker wakeups. |
-| Model routing | `orchestrator_capabilities`, `t3_thread_configure` | Call `orchestrator_capabilities` once per thread; pass options in `target.options`. |
-| PR lifecycle & Guided Review | `pull_request_create`, `pull_request_read`, `pull_request_review`, `pull_request_respond`, `pull_request_merge`, `watch_pull_request`, `unwatch_pull_request`, `ci_logs`, `ci_rerun`, `write_pull_request_guides`, `read_pull_request_guide` | Call `write_pull_request_guides` when opening a non-trivial PR so the human gets a structured review tour. |
-| Issue tracker | `list_issues`, `read_issue`, `create_issue`, `comment_on_issue`, `set_issue_state`, `link_issue`, `unlink_issue` | Link every issue taken on or filed to the thread working it. |
-| Visual & E2E proof | `preview_open`, `preview_snapshot`, `preview_recording_start`, `preview_recording_stop`, `device_open`, `device_screenshot`, `html_preview`, `html_render` | Require irrefutable proof (screenshots, recordings, preview URLs, or E2E check matrices) instead of relying on unit tests or worker self-reports. |
-| Remote machines | `t3_environment_links`, `t3_environment_link` + `environmentId` | Pass `environmentId` to target linked remote hosts from Chief of Staff. |
-| Proactive sweeps (`/captain watch`) | `schedule_task`, `list_scheduled_tasks`, `delete_scheduled_task`, `run_scheduled_task_now` | Standing sweeps that detect stalled threads/PRs and surface a `Needs You` digest only when action is needed. |
-| Outside-agent event stream | `io.modelcontextprotocol/events` (SEP-3415 over `https://<env>/mcp`) | Protocol-level events for **outside** MCP clients (not listed inside T3 threads): poll, SSE `events/stream`, or HTTPS webhooks (1-hour leases, 1,000-event buffer) for `thread.run_settled`, `thread.needs_input`, `pr.watch_wake`, and `workflow.needs_input`. Use `t3_thread_launch` + `t3_thread_send` when running Chief of Staff from an external MCP-Events client. |
-| Context handoff | `t3_thread_transfer(action:"fork"\|"merge_back")`, `t3_thread_send(freshContext:true)` | Pair with `~/.local/state/t3-captain/<slug>.md` to keep Captain context small. |
+| Boot & identity | `orchestrator_capabilities` | Call once on boot to read `parentThreadId` (Captain's own ID) and live provider catalog. |
+| Pin, rename & notify | `t3_thread_organize(action:"pin"\|"mark_unread")`, `t3_thread_update(action:"rename")` | Pin Captain once (`Captain: <project>` or `Captain`); mark unread when presenting an escalation. |
+| Pair Orchestrator | `t3_thread_list`, `t3_project_list`, `t3_thread_launch` | Reuse an existing `Orchestrator: <project>` thread if present; otherwise launch one with `workspaceStrategy:{type:"root"}`, left unpinned. |
+| Relay directives & answers | `t3_thread_send(mode:"auto"\|"freshContext")` | Downward `[DIRECTIVE]` and `[HUMAN REPLY]`, plus `freshContext:true` to recycle a heavy Orchestrator. |
+| On-demand visibility | `t3_thread_read`, `t3_thread_search`, `t3_pending_request(action:"list"\|"read")`, `pull_request_list` | Inspect Orchestrator/worker activity when the user asks *"what's going on?"* or runs `/captain status` — prevents blind spots if an Orchestrator stalls. |
+| Multi-machine routing | `t3_environment_links`, `t3_environment_link` + `environmentId` | Route from global `Captain` (`/captain all`) to Orchestrators on linked remote machines. |
 
-## Roster Resolution Order
+## Orchestrator — Execution & Noise-Sink Tool Surface
 
-1. `~/.config/t3-captain/roster.md` (optional dedicated Captain roster)
-2. `~/.config/t3-pstack/models.md` (reuses existing `t3-pstack` role mappings if present)
-3. Live `orchestrator_capabilities` defaults (picking distinct families for Implementer vs Reviewer)
+| Capability | T3 Code MCP tool(s) | Notes |
+| --- | --- | --- |
+| Spawn isolated crew | `delegate_task(isolation:"worktree", mode:"async")` | Preferred for implementation, research, planning, and independent review. Wakes **Orchestrator** on completion; never poll `task_status`. Calls in one turn start serially, so dispatch critical-path lanes first. |
+| Steer, inspect & cancel | `t3_thread_read(view:"activity")`, `t3_thread_send(mode:"steer")`, `task_cancel` | Inspect stalled workers with `limit:10, maxCharsPerItem:2000`. Use `task_cancel` for `delegate_task` children (never `t3_thread_interrupt` on a `childThreadId`). |
+| Prompt expansion & proof | `t3_project_read`, `preview_open`, `preview_snapshot`, `preview_recording_start`, `preview_recording_stop`, `device_open`, `device_screenshot`, `html_preview`, `html_render` | Diagnose rough prompts (*"the design is horrible"*) and collect irrefutable visual proof before escalating to Captain. |
+| PR lifecycle & CI watch | `pull_request_create`, `pull_request_read`, `pull_request_update`, `pull_request_merge`, `watch_pull_request`, `unwatch_pull_request`, `ci_logs`, `ci_rerun`, `write_pull_request_guides` | Top-level Orchestrator threads can own `watch_pull_request` (delegated children cannot). All CI/review wakes land here, keeping Captain silent until ready. |
+| Issue tracker | `list_issues`, `read_issue`, `create_issue`, `comment_on_issue`, `set_issue_state`, `link_issue`, `unlink_issue` | Link every issue taken on or filed. |
+| Proactive watch sweeps | `schedule_task(bindToCurrentThread:true)`, `list_scheduled_tasks`, `delete_scheduled_task`, `run_scheduled_task_now` | Bind `/captain watch` sweeps to the **Orchestrator** thread so quiet sweeps never wake Captain. |
+| Upward escalation | `t3_thread_send(threadId:<captainThreadId>, mode:"auto")` | One-shot `[ESCALATION NY-N | action\|decision\|review\|result]` only when human action is genuinely needed. |
+| Secrets | `request_secret` | Request credentials/tokens securely without putting them in chat. |
+| Sidebar & worktree cleanup | `t3_thread_organize(action:"settle"\|"archive")`, `git worktree remove` | Settle finished worker threads and clean merged worktrees automatically. |
+| External event clients | `io.modelcontextprotocol/events` (SEP-3415 over `https://<env>/mcp`) | Optional protocol-level event stream (poll, SSE `events/stream`, webhooks) for outside MCP clients tracking `thread.run_settled`, `thread.needs_input`, and `pr.watch_wake`. |
+
+## Model Roster Resolution
+
+Both Captain (when launching an Orchestrator) and the Orchestrator (when dispatching workers) resolve models in order:
+
+1. `~/.config/t3-captain/roster.md` (dedicated roster)
+2. `~/.config/t3-pstack/models.md` (automatic fallback if present)
+3. Live `orchestrator_capabilities` defaults, keeping distinct model families for `implementer` vs. `reviewer`
 
 Example `~/.config/t3-captain/roster.md`:
 
 ```markdown
+orchestrator: claude/claude-opus-5-5 effort=high
+planner: claude/claude-fable-5-2 effort=high
 implementer: codex/gpt-6.2-sol reasoningEffort=high
-reviewer: antigravity/gemini-4-neon thought_level=high, claudeAgent/claude-opus-5-5 effort=high
-planner: claudeAgent/claude-fable-5-2 effort=high
-verifier: antigravity/gemini-4-neon thought_level=high
+reviewer: antigravity-personal/gemini-4-neon thought_level=high, claude/claude-opus-5-5 effort=high
+verifier: antigravity-personal/gemini-4-neon thought_level=high
 ```
