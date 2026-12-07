@@ -68,8 +68,8 @@ A single Captain thread that also runs `delegate_task`, `watch_pull_request`, an
 
 1. **Orchestrator is a dedicated top-level thread (`t3_thread_launch`), not a `delegate_task` child.**
    In T3 Code, delegated children cannot call `watch_pull_request` and wake their parent whenever a turn ends. A dedicated top-level `Orchestrator: <project>` thread can own `delegate_task` wakes, PR/CI watches, and `schedule_task(bindToCurrentThread: true)` sweeps independently — waking Captain **only** when it explicitly sends a structured `[ESCALATION NY-N | ...]` via `t3_thread_send`.
-2. **Prompt expansion without upfront interrogation.**
-   Rough prompts (*"the design is horrible"*, *"checkout feels flaky"*) go straight from Captain to the Orchestrator. The Orchestrator reads the code, captures UI previews/logs, and diagnoses specific issues: clear/reversible fixes execute end-to-end and wake Captain once with proof; broad or subjective overhauls escalate a concrete diagnosis + proposal for blessing before code workers start.
+2. **Configurable prompt expansion without upfront interrogation.**
+   Rough prompts (*"the design is horrible"*, *"checkout feels flaky"*) go straight from Captain to the Orchestrator. You can dedicate a specific model (`expander:`) and set `expander_mode: always` in `~/.config/t3-captain/roster.md` to expand **every** directive (or default `rough_only` for brief/subjective ones): the expander reads the code, captures UI previews/logs, and returns a grounded diagnosis + contract. Clear/reversible fixes execute end-to-end and wake Captain once with proof; broad or subjective overhauls escalate a concrete diagnosis + proposal for blessing before code workers start.
 3. **One-shot escalations + loop prevention.**
    Every upward item gets a stable `NY-N` ID (`action`, `decision`, `review`, or `result`) in the shared ledger. Once passed up, the Orchestrator marks it `open`, stops nagging, and keeps running unblocked work. On an `[ESCALATION]` wake, Captain renders the card, marks unread, and waits for you — never pinging back down in a loop.
 4. **Never blind when something breaks.**
@@ -105,11 +105,15 @@ Example `~/.config/t3-captain/roster.md`:
 
 ```markdown
 orchestrator: claude/claude-opus-5-5 effort=high
+expander: antigravity-personal/gemini-4-neon thought_level=high
+expander_mode: always # always | rough_only (default) | off
 planner: claude/claude-fable-5-2 effort=high
 implementer: codex/gpt-6.2-sol reasoningEffort=high
 reviewer: antigravity-personal/gemini-4-neon thought_level=high, claude/claude-opus-5-5 effort=high
 verifier: antigravity-personal/gemini-4-neon thought_level=high
 ```
+
+Set `expander` + `expander_mode: always` to run every incoming directive through a dedicated prompt-expansion model before implementation starts (override per repo under `Standing Preferences` in the project ledger).
 
 ## Trade-offs & limits
 

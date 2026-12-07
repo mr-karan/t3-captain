@@ -40,8 +40,13 @@ Example `~/.config/t3-captain/roster.md`:
 
 ```markdown
 orchestrator: claude/claude-opus-5-5 effort=high
+expander: antigravity-personal/gemini-4-neon thought_level=high
+expander_mode: always # always | rough_only (default) | off
 planner: claude/claude-fable-5-2 effort=high
 implementer: codex/gpt-6.2-sol reasoningEffort=high
 reviewer: antigravity-personal/gemini-4-neon thought_level=high, claude/claude-opus-5-5 effort=high
 verifier: antigravity-personal/gemini-4-neon thought_level=high
 ```
+
+- Set `expander` to dedicate a specific provider/model to prompt expansion (runs as a read-only `delegate_task(role:"research", isolation:"shared")`).
+- Set `expander_mode: always` to expand every incoming directive before dispatching code workers, or leave `rough_only` to expand only brief/subjective prompts. Per-project overrides can be placed under `Standing Preferences` in the project ledger.

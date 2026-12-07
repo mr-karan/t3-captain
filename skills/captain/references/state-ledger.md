@@ -21,7 +21,7 @@ Keep each ledger under **120 lines**. Prune resolved `Needs You` items and merge
 - **Next NY ID:** `NY-1`
 
 ## Standing Preferences
-- <project-specific conventions, test commands, or model overrides>
+- <project-specific conventions, test commands, or model overrides (e.g. `expander:`, `expander_mode: always | rough_only | off`)>
 - External store (optional): <MCP server/tool name for tasks or memory; omit to use this file only>
 
 ## Needs You (Open Queue)

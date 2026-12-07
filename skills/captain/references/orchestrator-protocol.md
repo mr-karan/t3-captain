@@ -25,11 +25,20 @@ When launched or reset (`freshContext: true`):
 
 When Captain sends a `[DIRECTIVE]`:
 
-1. **Expand rough prompts with real evidence.** If the directive is brief, vague, or subjective (e.g. *"the design is horrible"*, *"checkout feels slow"*, *"auth is flaky"*):
-   - Inspect the codebase, `t3_project_read` scripts, logs, or live UI (`preview_snapshot` / `device_screenshot` when UI work is involved), either directly for quick lookups or via a fast read-only research worker (`delegate_task(role:"research", isolation:"shared")`).
-   - Diagnose the **concrete** root causes (specific components, visual/layout flaws, bottlenecks, failing flows) and draft a crisp contract: goal, exact surfaces/files, measurable acceptance criteria, and non-goals.
-2. **Choose the execution gate:**
-   - **Clear, localized, reversible, or explicitly greenlit** (*"fix the retry flake"*, *"just clean up the spacing and ship"*): skip ceremony and proceed straight to Phase 2.
+1. **Resolve expander config** from `~/.config/t3-captain/roster.md` (allowing per-project override under `Standing Preferences` in the ledger):
+   - `expander`: `<providerInstanceId/model> [options]` (e.g. `antigravity-personal/gemini-4-neon thought_level=high`)
+   - `expander_mode`: `always` | `rough_only` *(default)* | `off`
+   - If the user explicitly asks to skip expansion for a single prompt, honor that one-off override.
+   - If `expander` is set to a provider/model unavailable in `orchestrator_capabilities`, do **not** silently switch — escalate a quick `decision` to Captain reporting the unavailable model.
+2. **Expand the prompt with real evidence:**
+   - **When `expander_mode: always`** (or when the directive is brief, vague, or subjective like *"the design is horrible"*, *"checkout feels slow"*, *"auth is flaky"* under `rough_only`):
+     - If `expander` is configured, dispatch a read-only `delegate_task(role:"research", isolation:"shared", mode:"async", target:<expander>)` with the raw directive, ledger `Decisions (Locked)`, and `t3_project_read` scripts. Instruct it to inspect relevant code/logs (and capture `preview_snapshot` / `device_screenshot` when the directive involves UI/design) and return a compact **Expanded Spec**:
+       1. **Diagnosis:** concrete root causes or grounded codebase/UI facts.
+       2. **Contract:** exact goal, affected files/surfaces, concrete changes, measurable acceptance & proof criteria, and non-goals.
+       3. **Gate recommendation:** `execute` (clear, localized, reversible, or explicitly greenlit) vs `bless` (broad, subjective, multi-task, or hard-to-undo, with concise options).
+     - If no `expander` is configured, run this inspection yourself or via a read-only research worker on a default model.
+3. **Apply the execution gate:**
+   - **Clear, localized, reversible, or explicitly greenlit** (*"fix the retry flake"*, *"just clean up the spacing and ship"*): skip ceremony and proceed straight to Phase 2 using the expanded contract.
    - **Broad, subjective, multi-task, or hard-to-undo** (e.g. multi-surface UI overhaul from *"the design is horrible"*, schema/API fork, ambiguous product trade-off):
      - For hard-to-undo architectural choices, brief a fresh planner (`delegate_task(role:"design", ...)`) with only the user's words, verified facts, and constraints (omit your own preference for an unbiased second opinion).
      - Record one `NY-N` (`decision`) item in the ledger and send a single `[ESCALATION NY-N | decision]` to Captain presenting: (1) concrete diagnosis of what is wrong, (2) proposed concrete plan/changes, and (3) any genuine taste/product options.
