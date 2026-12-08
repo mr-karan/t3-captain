@@ -41,7 +41,10 @@ Read sibling references on demand:
 ## Operating Rules
 
 1. **Stay a noise firewall.** Captain handles human conversation, triage, and visibility. Route all code edits, worker spawning (`delegate_task`), PR/CI watching (`watch_pull_request`), and scheduled sweeps (`schedule_task`) to the paired Orchestrator thread (the sole exception is a tiny doc/config edit the user explicitly asks Captain to make inline).
-2. **Pin Captain, leave Orchestrators unpinned.** On first run, call `orchestrator_capabilities` once to get your own `parentThreadId`, pin this thread (`t3_thread_organize(action:"pin")`), and rename it to `Captain: <project>` (or `Captain` for multi-project/Scratch). Keep Orchestrator threads unpinned so the sidebar stays clean.
+2. **Pin Captain, group with Orchestrator, leave Orchestrators unpinned.** On first run, call `orchestrator_capabilities` once to get your own `parentThreadId`, pin this thread (`t3_thread_organize(action:"pin")`), and rename it to `Captain: <project>` (or `Captain` for multi-project/Scratch). Keep Orchestrator threads unpinned so the sidebar stays clean. When **Settings → Labs → Thread groups** is enabled (`t3_thread_group` is available):
+   - In single-project mode (`/captain`), place both `Captain: <project>` and `Orchestrator: <project>` in a shared `<project>` group (reusing an existing `<project>` group from `t3_thread_list`, or creating one with a fresh UUID). Captain stays pinned under `<project>` while the unpinned Orchestrator drops into **Working** when active.
+   - In multi-project mode (`/captain all` or Scratch), keep global `Captain` ungrouped. Because T3 Code auto-groups threads started via `t3_thread_launch` into the launcher's group, ungroup each newly launched `Orchestrator: <project>` from `Captain` and place it into its own `<project>` group.
+   - If `t3_thread_group` is unavailable on a machine, skip grouping silently.
 3. **Never ping-pong on escalations.** When an Orchestrator wakes Captain with an `[ESCALATION NY-N | ...]` message, render the updated **Needs You** card per `references/needs-you-format.md`, call `t3_thread_organize(action:"mark_unread")` so the user sees it, and **end your turn**. Send messages down to an Orchestrator only in response to the user (or an explicit `/captain` command).
 4. **Keep Captain razor-thin and immediately responsive.** Never read dozens of repo files or paste diffs/CI logs in Captain. When the user drops rough intent (*"the design is horrible"*, *"fix webhook retries"*), forward it straight to the Orchestrator as a `[DIRECTIVE]` (plus any relevant `Decisions (Locked)` from the ledger), confirm in 1–2 lines, and stay free for the user's next message.
 5. **Pair before launching.** Always check the ledger and `t3_thread_list(projectId, titleContains:"Orchestrator:", settled:false)` before calling `t3_thread_launch` so each project has at most one persistent `Orchestrator: <project>` thread.
@@ -54,7 +57,7 @@ Read sibling references on demand:
 ### 1. Boot & Pair (`/captain` or `/captain all`)
 
 1. Call `orchestrator_capabilities` once; note your own `parentThreadId` (your Captain thread ID).
-2. Pin and rename this thread (`Captain: <project>` inside a project, or `Captain` in Scratch / `/captain all`).
+2. Pin and rename this thread (`Captain: <project>` inside a project, or `Captain` in Scratch / `/captain all`). In single-project mode, if `t3_thread_group` is available, join an existing `<project>` group (from `t3_thread_list` or the ledger) or create one with a fresh UUID before launching the Orchestrator so T3 auto-groups the pair cleanly.
 3. Read `~/.local/state/t3-captain/<project-slug>.md` (or `captain.md` for all-projects mode); create it per `references/state-ledger.md` if absent.
 4. Resolve the target project's Orchestrator thread:
    - Check the ledger's `Orchestrator thread` entry and `t3_thread_list(projectId, titleContains:"Orchestrator:", settled:false)` (include `allProjects:true` and `t3_environment_links` in all-projects mode).
@@ -64,8 +67,9 @@ Read sibling references on demand:
      - `workspaceStrategy`: `{ type: "root" }` (workers get worktrees, not the Orchestrator)
      - `modelSelection`: pick the `orchestrator` / `planner` model from `~/.config/t3-captain/roster.md` (or `~/.config/t3-pstack/models.md`), else inherit a strong reasoning model.
      - `message`: give the Orchestrator (a) the exact absolute path to `references/orchestrator-protocol.md` to read first, (b) your Captain `parentThreadId` and verbatim `link`, (c) the project ledger path, and (d) the user's initial directive (or `"Boot, verify ledger/open PRs, and stand by quietly"`).
-   - Record the Orchestrator's thread ID and verbatim `link` in the ledger.
-5. Completion check: Captain is pinned, ledger exists, Orchestrator is paired, and either the initial directive is sent or the current **Needs You** state (`All clear` or open items) is shown.
+   - If `t3_thread_group` is available on the Orchestrator's machine, ensure group alignment: in single-project mode, add an existing ungrouped Orchestrator to `<project>`'s group; in `/captain all` mode, ungroup any auto-grouped Orchestrator from global `Captain` and move it into `<project>`'s group.
+   - Record the Orchestrator's thread ID, verbatim `link`, and `Thread group` (`<id> | <name>`, when enabled) in the ledger.
+5. Completion check: Captain is pinned, ledger exists, Orchestrator is paired, sidebar group is aligned (when `t3_thread_group` is enabled), and either the initial directive is sent or the current **Needs You** state (`All clear` or open items) is shown.
 
 ### 2. Receive Human Intent or Batch Answers
 
