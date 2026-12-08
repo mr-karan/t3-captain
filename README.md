@@ -26,7 +26,7 @@ Or copy [`skills/captain`](skills/captain) directly into your agent's skills dir
 
 | Command | Scope | What it does |
 | --- | --- | --- |
-| `/captain` | Current project | Pins and names this thread `Captain: <project>`, pairs (or launches) `Orchestrator: <project>`, and loads the shared project ledger. |
+| `/captain` | Current project | Pins and names this thread `Captain: <project>`, pairs (or launches) `Orchestrator: <project>`, groups them under `<project>` when Thread Groups is enabled, and loads the shared project ledger. |
 | `/captain all` *(or `/captain` in Scratch)* | All projects + linked machines | Pins a single workspace-wide `Captain` thread that routes across every project's `Orchestrator: <project>` thread and remote environments. |
 | `/captain status` | Paired Orchestrator(s) | Sweeps the **Needs You** queue, live Orchestrator activity (catching silent stalls/errors), open PRs, and pending questions. |
 | `/captain watch` | Paired Orchestrator(s) | Binds a recurring `schedule_task` sweep on the **Orchestrator** thread (never on Captain). Quiet sweeps stay silent upward; only new blockers wake Captain. |
@@ -83,7 +83,7 @@ A single Captain thread that also runs `delegate_task`, `watch_pull_request`, an
 
 | Layer | T3 Code MCP tools |
 | --- | --- |
-| **Captain** *(Main Session — minimal)* | `orchestrator_capabilities` (`parentThreadId`), `t3_thread_organize` (`pin`, `mark_unread`), `t3_thread_update`, `t3_thread_launch` (pair Orchestrator), `t3_thread_send`, `t3_thread_read`, `t3_thread_list`, `t3_pending_request`, `t3_environment_links` |
+| **Captain** *(Main Session — minimal)* | `orchestrator_capabilities` (`parentThreadId`), `t3_thread_organize` (`pin`, `mark_unread`), `t3_thread_update`, `t3_thread_group` (optional Thread Groups), `t3_thread_launch` (pair Orchestrator), `t3_thread_send`, `t3_thread_read`, `t3_thread_list`, `t3_pending_request`, `t3_environment_links` |
 | **Orchestrator** *(Noise sink & execution)* | `delegate_task` (`isolation:"worktree"`, `mode:"async"`), `task_cancel`, `pull_request_*`, `watch_pull_request`, `unwatch_pull_request`, `ci_logs`, `ci_rerun`, `write_pull_request_guides`, `list/create/link_issue`, `preview_*` / `device_*`, `schedule_task(bindToCurrentThread:true)`, `request_secret`, `t3_thread_organize(action:"settle")` |
 
 Full split and protocol live in:

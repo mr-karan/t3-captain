@@ -16,6 +16,7 @@ Keep each ledger under **120 lines**. Prune resolved `Needs You` items and merge
 - **Repo:** `/abs/path/to/repo`
 - **Captain thread:** `<captainThreadId>` | <verbatim link>
 - **Orchestrator thread:** `<orchestratorThreadId>` | <verbatim link>
+- **Thread group:** `<groupId>` | `<name>` *(optional; when Settings → Labs → Thread groups is enabled)*
 - **Default branch:** `main`
 - **Merge policy:** stop for human approval (unless explicitly granted below)
 - **Next NY ID:** `NY-1`

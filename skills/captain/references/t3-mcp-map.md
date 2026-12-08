@@ -7,7 +7,7 @@ Exact split of T3 Code's built-in MCP server tools between **Captain (Main Sessi
 | Capability | T3 Code MCP tool(s) | Notes |
 | --- | --- | --- |
 | Boot & identity | `orchestrator_capabilities` | Call once on boot to read `parentThreadId` (Captain's own ID) and live provider catalog. |
-| Pin, rename & notify | `t3_thread_organize(action:"pin"\|"mark_unread")`, `t3_thread_update(action:"rename")` | Pin Captain once (`Captain: <project>` or `Captain`); mark unread when presenting an escalation. |
+| Pin, rename, group & notify | `t3_thread_organize(action:"pin"\|"mark_unread")`, `t3_thread_update(action:"rename")`, `t3_thread_group(action:"group"\|"ungroup")` | Pin Captain once (`Captain: <project>` or `Captain`); mark unread on escalations; when Thread Groups is enabled, group `Captain: <project>` + `Orchestrator: <project>` under `<project>` (and keep global `/captain all` ungrouped from per-project Orchestrators). |
 | Pair Orchestrator | `t3_thread_list`, `t3_project_list`, `t3_thread_launch` | Reuse an existing `Orchestrator: <project>` thread if present; otherwise launch one with `workspaceStrategy:{type:"root"}`, left unpinned. |
 | Relay directives & answers | `t3_thread_send(mode:"auto"\|"freshContext")` | Downward `[DIRECTIVE]` and `[HUMAN REPLY]`, plus `freshContext:true` to recycle a heavy Orchestrator. |
 | On-demand visibility | `t3_thread_read`, `t3_thread_search`, `t3_pending_request(action:"list"\|"read")`, `pull_request_list` | Inspect Orchestrator/worker activity when the user asks *"what's going on?"* or runs `/captain status` — prevents blind spots if an Orchestrator stalls. |
