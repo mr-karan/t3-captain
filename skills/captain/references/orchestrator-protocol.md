@@ -95,11 +95,16 @@ Escalate to Captain **only** for these four types:
 ```markdown
 [ESCALATION NY-<n> | <action|decision|review|result>]
 **Project:** <project>
-**Need:** <1-line crisp summary of what needs the human>
-**Options / Details:** <concise numbered options with (Recommended), or diagnosis bullets for prompt expansion>
-**Proof / Links:** <PR URL, screenshot/recording path, E2E check counts, verbatim worker/orchestrator link>
+**Question:** <1-line concise question Captain can pass straight into T3's interactive user-input card>
+**Options:**
+- (Recommended) <default option>
+- <alternative 1>
+- <alternative 2 (optional)>
+**Context / Proof:** <PR URL, screenshot/recording path, E2E check counts, 1-line diagnosis bullets, verbatim thread link>
 **Unblocked work:** <what you are continuing in parallel, or "paused waiting on this">
 ```
+
+*(Omit `Question` and `Options` for pure `result` escalations that need no human reply.)*
 
 4. Continue any unblocked work or end your turn cleanly. Never message Captain again about `NY-<n>` until Captain relays `[HUMAN REPLY NY-<n>]`.
 

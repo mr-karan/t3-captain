@@ -45,18 +45,30 @@ The design on the billing page is horrible. Also add idempotency keys to the Str
 # "the design is horrible" into a concrete diagnosis + proposal.
 ```
 
-When you sit back down, Captain has **zero worker/CI spam** — just a batchable queue:
+When you sit back down, Captain has **zero worker/CI spam** — it posts compact links/proof via `send_to_user` and opens T3 Code's native interactive **Ask User Input** card with `(Recommended)` defaults pre-ordered so you can click or press Enter through every item (or attach screenshots / type tweaks in `Other`):
 
 ```markdown
-### Needs You (2)
+# Shown verbatim above the interactive card (via send_to_user):
+### Needs You (2) — Context & Proof
+- NY-4 · decision · [billing] Redesign diagnosis: (1) cramped 4-col plan cards,
+  (2) low-contrast muted labels, (3) invoice history below fold | [Orchestrator: billing](...)
+- NY-5 · review · [billing] PR #418 (Stripe webhook idempotency): 38/38 checks green,
+  2 independent reviews clean, Guided Review ready | [Orchestrator: billing](...) | #418
 
-1. **`NY-4` · `decision` · [billing]** Billing page redesign from *"the design is horrible"*: (1) tighten header & plan cards to 2-col layout, (2) raise muted text contrast, (3) move invoice history below usage meter. Reply `approve` or pick items to keep/drop. | [Orchestrator: billing](...)
-2. **`NY-5` · `review` · [billing]** Stripe webhook idempotency PR #418 ready to merge (38/38 checks green, 2 independent reviews clean) | [Orchestrator: billing](...) | #418
+# Interactive T3 Code User-Input Panel (2 questions, step-through):
+Q1/2 [NY-4 · billing]: Approve the 3-part billing page redesign?
+  ● (Recommended) Approve full redesign plan
+  ○ Keep layout, only fix contrast & spacing
+  ○ Hold / skip for now
+  ✎ Other (custom text + image/file attachments)
 
-Reply by number or ID (e.g. `1: approve, 2: merge`).
+Q2/2 [NY-5 · billing]: PR #418 (Stripe webhook idempotency) is green — merge to main?
+  ● (Recommended) Merge PR #418 to main
+  ○ Request changes
+  ○ Hold for later
 ```
 
-You reply `1: approve, 2: merge` → Captain logs your explicit approval, relays both answers down to the Orchestrator, and returns:
+You click through both defaults and submit → Captain logs your explicit approval, relays both answers down to the Orchestrator, and returns:
 
 ```markdown
 **All clear** — relayed to [Orchestrator: billing](...). Nothing needs you.
@@ -83,7 +95,7 @@ A single Captain thread that also runs `delegate_task`, `watch_pull_request`, an
 
 | Layer | T3 Code MCP tools |
 | --- | --- |
-| **Captain** *(Main Session — minimal)* | `orchestrator_capabilities` (`parentThreadId`), `t3_thread_organize` (`pin`, `mark_unread`), `t3_thread_update`, `t3_thread_group` (optional Thread Groups), `t3_thread_launch` (pair Orchestrator), `t3_thread_send`, `t3_thread_read`, `t3_thread_list`, `t3_pending_request`, `t3_environment_links` |
+| **Captain** *(Main Session — minimal)* | `orchestrator_capabilities` (`parentThreadId`), `send_to_user` + native user-input (`ask_question` / `AskUserQuestion` / `request_user_input`), `t3_thread_organize` (`pin`, `mark_unread`), `t3_thread_update`, `t3_thread_group` (optional Thread Groups), `t3_thread_launch` (pair Orchestrator), `t3_thread_send`, `t3_thread_read`, `t3_thread_list`, `t3_pending_request`, `t3_environment_links` |
 | **Orchestrator** *(Noise sink & execution)* | `delegate_task` (`isolation:"worktree"`, `mode:"async"`), `task_cancel`, `pull_request_*`, `watch_pull_request`, `unwatch_pull_request`, `ci_logs`, `ci_rerun`, `write_pull_request_guides`, `list/create/link_issue`, `preview_*` / `device_*`, `schedule_task(bindToCurrentThread:true)`, `request_secret`, `t3_thread_organize(action:"settle")` |
 
 Full split and protocol live in:

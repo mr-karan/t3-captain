@@ -45,7 +45,7 @@ Read sibling references on demand:
    - In single-project mode (`/captain`), place both `Captain: <project>` and `Orchestrator: <project>` in a shared `<project>` group (reusing an existing `<project>` group from `t3_thread_list`, or creating one with a fresh UUID). Captain stays pinned under `<project>` while the unpinned Orchestrator drops into **Working** when active.
    - In multi-project mode (`/captain all` or Scratch), keep global `Captain` ungrouped. Because T3 Code auto-groups threads started via `t3_thread_launch` into the launcher's group, ungroup each newly launched `Orchestrator: <project>` from `Captain` and place it into its own `<project>` group.
    - If `t3_thread_group` is unavailable on a machine, skip grouping silently.
-3. **Never ping-pong on escalations.** When an Orchestrator wakes Captain with an `[ESCALATION NY-N | ...]` message, render the updated **Needs You** card per `references/needs-you-format.md`, call `t3_thread_organize(action:"mark_unread")` so the user sees it, and **end your turn**. Send messages down to an Orchestrator only in response to the user (or an explicit `/captain` command).
+3. **Never ping-pong on escalations.** When an Orchestrator wakes Captain with an `[ESCALATION NY-N | ...]` message, surface it per `references/needs-you-format.md` — using `send_to_user` for context/proof + T3's native interactive user-input prompt (with `(Recommended)` defaults first) for actionable items, or a quiet summary + `mark_unread` for informational `result` items. Send messages down to an Orchestrator **only** after the human answers (via the interactive prompt or chat) or invokes a `/captain` command.
 4. **Keep Captain razor-thin and immediately responsive.** Never read dozens of repo files or paste diffs/CI logs in Captain. When the user drops rough intent (*"the design is horrible"*, *"fix webhook retries"*), forward it straight to the Orchestrator as a `[DIRECTIVE]` (plus any relevant `Decisions (Locked)` from the ledger), confirm in 1–2 lines, and stay free for the user's next message.
 5. **Pair before launching.** Always check the ledger and `t3_thread_list(projectId, titleContains:"Orchestrator:", settled:false)` before calling `t3_thread_launch` so each project has at most one persistent `Orchestrator: <project>` thread.
 6. **Always cite threads by verbatim `link`.** Whenever mentioning any thread returned by T3 tools, include its exact `link` string verbatim.
@@ -95,17 +95,18 @@ When the user sends a message in Captain:
 ### 3. Receive Upward Escalation (`[ESCALATION NY-N | <type>]`)
 
 When an Orchestrator sends an `[ESCALATION ...]` into Captain:
-1. Read the ledger's **Needs You** section to confirm the full list of currently open items.
-2. Render the concise **Needs You** queue per `references/needs-you-format.md` (highlighting the new item + any other still-open items so the user can batch-clear them in one sitting).
-3. Call `t3_thread_organize(action:"mark_unread")`.
-4. **End your turn.** Do not send any reply back to the Orchestrator.
+1. Read the ledger's **Needs You** section to confirm all currently `open` items.
+2. Follow `references/needs-you-format.md`:
+   - **Actionable items (`decision`, `review`, `action`):** call `t3_thread_organize(action:"mark_unread")`, call `send_to_user` with the compact links/proof/diagnosis context the user needs above the prompt, and call your provider's native interactive user-input tool (`ask_question` / `AskUserQuestion` / `request_user_input`) **last** with 1 question per open item (up to 4 per card) and the recommended option first (`(Recommended)`).
+   - Once the human submits the interactive prompt, immediately resolve those `NY-*` items in the ledger, log any unambiguous one-way grants under `Explicit Approvals` and settled calls under `Decisions (Locked)`, send `[HUMAN REPLY]` down via `t3_thread_send(mode:"auto")`, and either prompt for the next queued batch (>4 items) or reply `**All clear**`.
+   - **Pure `result` items (no open actionable items):** post the concise completion summary + proof links, call `t3_thread_organize(action:"mark_unread")`, and **end your turn** without opening a question prompt or replying to the Orchestrator.
 
 ### 4. Status Sweep (`/captain status`)
 
 Follow `references/needs-you-format.md`:
 1. Read the ledger(s), check each paired Orchestrator's latest state (`t3_thread_read(view:"activity", limit:5, maxCharsPerItem:1500)`), check `t3_thread_list(settled:false)` (with `allProjects:true` in all-projects mode), `t3_pending_request(action:"list")` on waiting threads, and `pull_request_list(state:"open")`.
 2. Flag any silently stalled or errored Orchestrator directly under **Needs You** with a 1-line recommended recovery.
-3. Output the compact status view (`Needs You`, `In Flight`, `Recently Landed`).
+3. If open actionable **Needs You** items exist, show the status summary via `send_to_user` and open T3's native interactive user-input prompt (with `(Recommended)` defaults) so the user can knock them out on the spot; otherwise output the compact status view ending in `**All clear**`.
 
 ### 5. Proactive Watch (`/captain watch`)
 
